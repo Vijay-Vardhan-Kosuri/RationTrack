@@ -1,0 +1,56 @@
+name: Integration Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: rationtrack_test
+          MYSQL_USER: rationtrack_ci
+          MYSQL_PASSWORD: ci_test_password
+          MYSQL_ROOT_PASSWORD: ci_root_password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Run migrations & seed demo data against MySQL
+        working-directory: backend
+        env:
+          DB_ENGINE: mysql
+          DB_NAME: rationtrack_test
+          DB_USER: rationtrack_ci
+          DB_PASSWORD: ci_test_password
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DJANGO_SECRET_KEY: ${{ secrets.DJANGO_TEST_SECRET_KEY || 'ci-integration-key' }}
+        run: |
+          python manage.py migrate
+          python manage.py seed_demo_data
+      - name: Run end-to-end API integration tests
+        working-directory: backend
+        run: pytest tests/integration/ -v

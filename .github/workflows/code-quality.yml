@@ -1,0 +1,25 @@
+name: Code Quality
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python linters
+        run: pip install flake8 isort black
+      - name: Check import sorting (isort)
+        working-directory: backend
+        run: isort --check-only apps config --skip migrations
+      - name: Check flake8
+        working-directory: backend
+        run: flake8 apps config --max-line-length=120 --exclude=migrations
